@@ -119,17 +119,23 @@ def resolve_target_platforms(target_platforms, sdk_path=None):
     return names
 
 
-def resolve_builds(target_platforms, flexible=False, sdk_path=None):
+def resolve_builds(target_platforms, flexible=False, sdk_path=None, package=False):
     """What a project builds, by the name of each build's directory under build/ and in the pbw. A
     flexible project builds a binary for each class of display ("rect-color"), and for the platforms
-    it names or that are of a class. Any other project builds for its platforms."""
+    it names. A flexible package is built for the platforms of its classes too. Any other project
+    builds for its platforms."""
     module = _sdk_platform_module(sdk_path)
     targets = getattr(module, 'flexible_targets', None)
     if flexible and targets is not None:
         sdk_root = os.path.dirname(os.path.dirname(os.path.dirname(module.__file__)))
         installed = [p for p in module.pebble_platforms if os.path.isdir(os.path.join(sdk_root, p))]
+        selectors = list(target_platforms or ())
         try:
-            return list(targets(list(target_platforms or ()), installed))
+            try:
+                return list(targets(selectors, installed, package))
+            except TypeError:
+                # An SDK that builds every flexible project for the platforms too.
+                return list(targets(selectors, installed))
         except Exception:
             # The build says what is wrong with the entries.
             pass

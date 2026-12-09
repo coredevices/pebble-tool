@@ -118,3 +118,14 @@ def test_platforms_a_flexible_project_runs_on(tmp_path) -> None:
     assert run_platforms(['round-color', 'flint'], sdk) == ['flint', 'gabbro']
     assert run_platforms(['any+touch'], sdk) == ['emery', 'gabbro']
     assert run_platforms(['emery'], sdk) == ['emery']
+
+
+def test_a_flexible_package_says_so(tmp_path) -> None:
+    from pebble_tool.sdk.manager import resolve_builds
+    source = CLASS_SDK.replace('def flexible_targets(selectors, installed):\n    return list(selectors) or ["any"]',
+                               'def flexible_targets(selectors, installed, package=False):\n'
+                               '    return ["any", "emery"] if package else ["any"]')
+    assert 'package=False' in source
+    sdk = make_sdk(tmp_path, source)
+    assert resolve_builds(None, True, sdk) == ['any']
+    assert resolve_builds(None, True, sdk, package=True) == ['any', 'emery']

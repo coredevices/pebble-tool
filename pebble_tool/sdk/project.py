@@ -27,7 +27,8 @@ class PebbleProjectBase(object):
         #: Whether the project builds binaries for classes of display rather than for platforms alone.
         self.flexible = self.appinfo.get('flexible') is True
         #: The directories of the project's binaries under build/, and in its pbw.
-        self.builds = resolve_builds(self.appinfo.get('targetPlatforms'), self.flexible)
+        self.builds = resolve_builds(self.appinfo.get('targetPlatforms'), self.flexible,
+                                     package=self.appinfo.get('projectType') == 'package')
         #: The platforms the project builds a binary for by name.
         platforms = get_pebble_platforms()
         self.target_platforms = ([b for b in self.builds if b in platforms] if self.flexible
