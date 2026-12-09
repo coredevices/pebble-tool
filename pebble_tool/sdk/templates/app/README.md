@@ -17,11 +17,14 @@ modern Pebble hardware is **emery** (Pebble Time 2), **gabbro** (Pebble Round
 2), and **flint** (Pebble 2 Duo); the original Pebble platforms (aplite,
 basalt, chalk, diorite) are included by default for backwards compatibility.
 
-With `"flexible": true` beside it, `rect` and `round` build one binary for every
-display of that shape, in colour and in black and white, so the app also fills
+With `"flexible": true` beside it, `any` builds one binary for every display,
+round and rectangular, in colour and in black and white, so the app also fills
 the display of watches newer than the SDK. Lay out from the window bounds rather
-than from a display size, and ask `platform_has_feature()` for what a watch has.
-Run `pebble doctor` to find what ties the source to one display.
+than from a display size, use `PBL_IF_ROUND_ELSE()` and `COLOR_FALLBACK()` in
+code that runs rather than `#if defined(PBL_ROUND)`, and ask
+`platform_has_feature()` for what a watch has. An entry such as `rect~color`
+narrows the binary down to those displays. Run `pebble doctor` to find what ties
+the source to one display.
 
 ## Project layout
 

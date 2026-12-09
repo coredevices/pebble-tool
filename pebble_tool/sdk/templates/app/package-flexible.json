@@ -12,8 +12,7 @@
     "enableMultiJS": true,
     "flexible": true,
     "targetPlatforms": [
-      "rect",
-      "round",
+      "any",
       "basalt",
       "chalk",
       "diorite"
