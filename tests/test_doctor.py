@@ -95,6 +95,8 @@ static void prv_dictate(void) {}
         (2, 'warning', 'feature-at-build-time'),
         (5, 'warning', 'feature-at-build-time'),
         (6, 'warning', 'feature-at-build-time'),
+        # The colour depth is no feature, and is asked for as well.
+        (8, 'warning', 'display-at-build-time'),
     ]
 
 
@@ -153,14 +155,54 @@ static void prv_run(void) {
     assert 'PlatformFeatureSmartstrap' in doctor.check_source(source)[0].message
 
 
-def test_shape_and_colour_macros_stay_constants() -> None:
-    source = '''
+SHAPE_AND_COLOUR = '''
 static const int s_inset = PBL_IF_ROUND_ELSE(12, 0);
 static const GColor8 s_colour = {.argb = COLOR_FALLBACK(0xC3, 0xFF)};
 #if defined(PBL_ROUND) || defined(PBL_COLOR)
 #endif
+static void draw(GContext *ctx, GRect bounds) {
+  graphics_context_set_fill_color(ctx, COLOR_FALLBACK(GColorRed, GColorBlack));
+  graphics_fill_rect(ctx, bounds, PBL_IF_ROUND_ELSE(8, 0), GCornersAll);
+  static int s_bar = ACTION_BAR_WIDTH;
+}
 '''
-    assert rules(source) == []
+
+
+def test_shape_and_colour_are_asked_when_the_app_runs() -> None:
+    assert rules(SHAPE_AND_COLOUR) == [
+        (2, 'warning', 'display-constant'),
+        (3, 'warning', 'display-constant'),
+        (4, 'warning', 'display-at-build-time'),
+        (4, 'warning', 'display-at-build-time'),
+        (9, 'warning', 'display-constant'),
+    ]
+    messages = [f.message for f in doctor.check_source(SHAPE_AND_COLOUR)]
+    assert 'platform_display_is_round()' in messages[2]
+    assert 'platform_display_is_color()' in messages[3]
+
+
+def test_shape_and_colour_a_project_narrows_down_to() -> None:
+    def found(decided):
+        return [(f.line, f.rule) for f in doctor.check_source(SHAPE_AND_COLOUR, decided=decided)]
+
+    assert found({doctor.SHAPE, doctor.COLOR}) == []
+    assert found({doctor.SHAPE}) == [(3, 'display-constant'), (4, 'display-at-build-time')]
+    assert found({doctor.COLOR}) == [(2, 'display-constant'), (4, 'display-at-build-time'),
+                                    (9, 'display-constant')]
+
+
+def test_what_target_platforms_decide() -> None:
+    decided = doctor.decided_by
+    assert decided(None) == set()
+    assert decided([]) == set()
+    assert decided(['any', 'basalt'], ('basalt',)) == set()
+    assert decided(['mic']) == set()
+    assert decided(['rect', 'round~mic']) == {doctor.SHAPE}
+    assert decided(['color']) == {doctor.COLOR}
+    assert decided(['rect~color', 'round~bw', 'emery'], ('emery',)) == {doctor.SHAPE, doctor.COLOR}
+    assert decided(['rect~color', 'color']) == {doctor.COLOR}
+    # Only platforms by name: no flexible binary to narrow down.
+    assert decided(['emery'], ('emery',)) == set()
 
 
 def test_watch_model() -> None:

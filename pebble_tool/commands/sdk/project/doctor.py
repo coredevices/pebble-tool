@@ -45,14 +45,25 @@ class DoctorCommand(BaseCommand):
                 else:
                     raise ToolError("{} is not a file or a directory.".format(path))
             base = None
+            decided = ()
         else:
             try:
                 base = PebbleProject().project_dir
             except PebbleProjectException:
                 raise ToolError("This is not a Pebble project: run this in one, or name the files to check.")
             paths = doctor.source_files(base)
+            # A project that narrows its flexible binaries down to a shape or a colour depth knows
+            # that much when it is built.
+            decided = ()
+            try:
+                with open(os.path.join(base, 'package.json')) as f:
+                    pebble = json.load(f).get('pebble', {})
+                if pebble.get('flexible') is True:
+                    decided = doctor.decided_by(pebble.get('targetPlatforms'), _displays())
+            except (OSError, ValueError, AttributeError):
+                pass
 
-        findings = doctor.check_files(paths, relative_to=base, displays=_displays())
+        findings = doctor.check_files(paths, relative_to=base, displays=_displays(), decided=decided)
         warnings = sum(1 for f in findings if f.level == doctor.WARNING)
 
         if args.json:

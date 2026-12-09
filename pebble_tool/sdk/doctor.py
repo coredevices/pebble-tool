@@ -2,8 +2,8 @@
 
 A fixed-size build is compiled for one platform, so a display size written into the source, or a
 feature decided by the preprocessor, is right for the watch the binary runs on. A flexible binary
-runs on every watch of its class: it lays out from the window bounds and asks for features when it
-runs. This reads source the way a person would, without compiling it, so it works on any project and
+runs on every watch: it lays out from the window bounds and asks for the shape and colour depth of
+the display and for features when it runs. This reads source the way a person would, without compiling it, so it works on any project and
 for any platform.
 """
 
@@ -29,8 +29,20 @@ DISPLAYS = {
     'gabbro': (260, 260),
 }
 
-# Features a flexible binary asks for when it runs. Shape and colour depth are part of its class, so
-# PBL_IF_ROUND_ELSE, PBL_IF_COLOR_ELSE and COLOR_FALLBACK stay constants.
+# What a flexible binary asks of the display when it runs, unless its project narrows it down to one
+# shape or colour depth: {what: (the defines no build of it is given, the macros that ask)}.
+SHAPE = 'shape'
+COLOR = 'color'
+DISPLAY_KINDS = {
+    SHAPE: (('PBL_ROUND', 'PBL_RECT'),
+            ('PBL_IF_ROUND_ELSE', 'PBL_IF_RECT_ELSE', 'ACTION_BAR_WIDTH', 'STATUS_BAR_LAYER_HEIGHT'),
+            'platform_display_is_round()'),
+    COLOR: (('PBL_COLOR', 'PBL_BW'),
+            ('PBL_IF_COLOR_ELSE', 'PBL_IF_BW_ELSE', 'COLOR_FALLBACK'),
+            'platform_display_is_color()'),
+}
+
+# Features a flexible binary asks for when it runs.
 FEATURE_DEFINES = ('PBL_MICROPHONE', 'PBL_HEALTH', 'PBL_SMARTSTRAP', 'PBL_SMARTSTRAP_POWER', 'PBL_COMPASS',
                    'PBL_TOUCH', 'PBL_RGB_BACKLIGHT', 'PBL_SPEAKER', 'PBL_BAROMETER')
 FEATURE_MACROS = ('PBL_IF_MICROPHONE_ELSE', 'PBL_IF_HEALTH_ELSE')
@@ -169,8 +181,27 @@ def _needs_constant(code, pos, spans):
     return None
 
 
-def check_source(text, path='', displays=None):
-    """The findings in the text of one C file."""
+def decided_by(target_platforms, platforms=()):
+    """What of the display a flexible project with these targetPlatforms decides when it is built:
+    SHAPE if each of its flexible binaries is for one shape, COLOR if each is for one colour depth.
+    An entry that names a platform is no flexible binary."""
+    entries = [set(entry.split('~')) for entry in target_platforms or [''] if entry not in platforms]
+    decided = set()
+    if entries and all(tags & {'rect', 'round'} for tags in entries):
+        decided.add(SHAPE)
+    if entries and all(tags & {'color', 'bw'} for tags in entries):
+        decided.add(COLOR)
+    return decided
+
+
+def check_source(text, path='', displays=None, decided=()):
+    """The findings in the text of one C file. `decided` is what of the display the project decides
+    when it is built, of SHAPE and COLOR."""
+    asked = {kind: value for kind, value in DISPLAY_KINDS.items() if kind not in decided}
+    display_define = {define: kind for kind, (defines, _, _) in asked.items() for define in defines}
+    display_macro = {macro: kind for kind, (_, macros, _) in asked.items() for macro in macros}
+    display_define_re = re.compile(r'\b(%s)\b' % '|'.join(display_define)) if asked else None
+    display_macro_re = re.compile(r'\b(%s)\b' % '|'.join(display_macro)) if asked else None
     displays = _Displays(displays or DISPLAYS)
     code = blank(text)
     lines = text.split('\n')
@@ -193,6 +224,12 @@ def check_source(text, path='', displays=None):
                     '{} is decided when the app is built: a flexible binary also runs on watches that '
                     'differ in it, so ask when the app runs, or require the feature in targetPlatforms'
                     .format(m.group(1)))
+            for m in display_define_re.finditer(line) if display_define_re else ():
+                kind = display_define[m.group(1)]
+                add(offset + m.start(), WARNING, 'display-at-build-time',
+                    '{} is decided when the app is built: one flexible binary runs on displays of '
+                    'every {}, so ask {} when the app runs, or narrow targetPlatforms down to one'
+                    .format(m.group(1), 'shape' if kind == SHAPE else 'colour depth', asked[kind][2]))
             for m in _PLATFORM_DEFINE_RE.finditer(line):
                 add(offset + m.start(), WARNING, 'platform-name',
                     '{} names a platform: a flexible binary is built for no platform by name, go by the '
@@ -215,6 +252,20 @@ def check_source(text, path='', displays=None):
             add(m.start(), WARNING, 'feature-constant',
                 '{} is used {}, where only a constant works: in a flexible build it is asked when the '
                 'app runs, so set the value in code that runs'.format(m.group(1), why))
+
+    for m in display_macro_re.finditer(code) if display_macro_re else ():
+        line_start = code.rfind('\n', 0, m.start()) + 1
+        if _CONDITION_RE.match(code[line_start:m.start() + 1]):
+            why = 'in a preprocessor condition'
+        else:
+            why = _needs_constant(code, m.start(), spans)
+        if why:
+            kind = display_macro[m.group(1)]
+            add(m.start(), WARNING, 'display-constant',
+                '{} is used {}, where only a constant works: one flexible binary runs on displays of '
+                'every {} and asks when the app runs, so set the value in code that runs, or narrow '
+                'targetPlatforms down to one'
+                .format(m.group(1), why, 'shape' if kind == SHAPE else 'colour depth'))
 
     for m in _BUILD_TIME_MACRO_RE.finditer(code):
         add(m.start(), WARNING, 'feature-at-build-time',
@@ -275,11 +326,11 @@ def source_files(project_dir):
     return files
 
 
-def check_files(paths, relative_to=None, displays=None):
+def check_files(paths, relative_to=None, displays=None, decided=()):
     findings = []
     for path in paths:
         with open(path, encoding='utf-8', errors='replace') as f:
             text = f.read()
         shown = os.path.relpath(path, relative_to) if relative_to else path
-        findings += check_source(text, shown, displays)
+        findings += check_source(text, shown, displays, decided)
     return findings
