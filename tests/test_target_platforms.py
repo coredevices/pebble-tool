@@ -81,3 +81,40 @@ def test_flexible_needs_an_sdk_that_builds_it(tmp_path) -> None:
     sdk = make_sdk(tmp_path, SDK_PLATFORMS)
     assert not sdk_has_flexible(sdk)
     assert resolve_builds(['round'], True, sdk) == ['gabbro']
+
+
+# An SDK whose flexible binaries are for classes of display alone.
+CLASS_SDK = '''
+pebble_platforms = {
+    "chalk": {"FROZEN_AT_REVISION": 86,
+              "DESCRIPTOR": {"display": {"shape": "round", "color": True}, "features": ["mic"]}},
+    "emery": {"DESCRIPTOR": {"display": {"shape": "rect", "color": True}, "features": ["mic", "touch"]}},
+    "flint": {"DESCRIPTOR": {"display": {"shape": "rect", "color": False}, "features": ["mic"]}},
+    "gabbro": {"DESCRIPTOR": {"display": {"shape": "round", "color": True}, "features": ["mic", "touch"]}},
+    "slate": {"DESCRIPTOR": {"display": {"shape": "rect", "color": True}, "features": []}},
+}
+
+def flexible_targets(selectors, installed):
+    return list(selectors) or ["any"]
+
+def parse_flexible_name(name):
+    name, _, tags = name.partition("+")
+    classes = {"any": ("any", "any"), "rect-any": ("rect", "any"), "any-color": ("any", True),
+               "round-color": ("round", True)}
+    if name not in classes:
+        return None
+    return classes[name] + (tags.split("+") if tags else [],)
+'''
+
+
+def test_platforms_a_flexible_project_runs_on(tmp_path) -> None:
+    from pebble_tool.sdk.manager import run_platforms
+    # slate is not installed.
+    sdk = make_sdk(tmp_path, CLASS_SDK, platforms=('chalk', 'emery', 'flint', 'gabbro'))
+    # The platforms of the SDK that are still built for; one of the old ones only by name.
+    assert run_platforms(['any'], sdk) == ['emery', 'flint', 'gabbro']
+    assert run_platforms(['any', 'chalk'], sdk) == ['chalk', 'emery', 'flint', 'gabbro']
+    assert run_platforms(['rect-any'], sdk) == ['emery', 'flint']
+    assert run_platforms(['round-color', 'flint'], sdk) == ['flint', 'gabbro']
+    assert run_platforms(['any+touch'], sdk) == ['emery', 'gabbro']
+    assert run_platforms(['emery'], sdk) == ['emery']

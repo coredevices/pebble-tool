@@ -10,7 +10,7 @@ SDK_VERSION = "3"
 from pebble_tool.exceptions import (InvalidProjectException, InvalidJSONException, OutdatedProjectException,
                                     PebbleProjectException)
 from pebble_tool.sdk import sdk_version
-from . import get_pebble_platforms, resolve_builds
+from . import get_pebble_platforms, resolve_builds, run_platforms
 
 
 def PebbleProject(project_dir=None):
@@ -32,6 +32,8 @@ class PebbleProjectBase(object):
         platforms = get_pebble_platforms()
         self.target_platforms = ([b for b in self.builds if b in platforms] if self.flexible
                                  else list(self.builds))
+        #: The platforms the project's binaries run on natively: a flexible binary is for no one platform.
+        self.run_platforms = run_platforms(self.builds) if self.flexible else list(self.builds)
 
     def __init__(self, project_dir=None):
         if project_dir is None:

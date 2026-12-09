@@ -255,7 +255,8 @@ class PublishCommand(BaseCommand):
     def _extract_pbw_metadata(cls, pbw_path, project):
         app_uuid = str(project.uuid) if getattr(project, "uuid", None) else "unknown"
         version = str(project.version)
-        platforms = list(project.target_platforms)
+        platforms = list(getattr(project, "run_platforms", project.target_platforms))
+        flexible = getattr(project, "flexible", False)
         app_name = getattr(project, "long_name", None) or getattr(project, "short_name", None) or os.path.basename(project.project_dir)
         app_type = "watchface" if getattr(project, "is_watchface", False) else "watchapp"
         oauth_slugs = []
@@ -269,7 +270,9 @@ class PublishCommand(BaseCommand):
                     metadata = json.loads(f.read().decode("utf-8"))
                 app_uuid = metadata.get("uuid", app_uuid)
                 version = str(metadata.get("versionLabel", metadata.get("version", version)))
-                platforms = metadata.get("targetPlatforms", platforms)
+                if not flexible:
+                    # A flexible pbw only lists the platforms it has a binary for by name.
+                    platforms = metadata.get("targetPlatforms", platforms)
                 app_name = metadata.get("longName", metadata.get("shortName", metadata.get("displayName", app_name)))
                 watchapp = metadata.get("watchapp") or {}
                 if watchapp.get("watchface") is True:

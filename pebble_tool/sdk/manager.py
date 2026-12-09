@@ -136,6 +136,28 @@ def resolve_builds(target_platforms, flexible=False, sdk_path=None):
     return resolve_target_platforms(target_platforms or get_pebble_platforms(sdk_path), sdk_path)
 
 
+def run_platforms(builds, sdk_path=None):
+    """The platforms of the SDK a project's binaries run on natively: those it builds for by name, and
+    those of a class a flexible binary is for. They are the emulators to show the project on."""
+    module = _sdk_platform_module(sdk_path)
+    known = getattr(module, 'pebble_platforms', None) or {}
+    parse = getattr(module, 'parse_flexible_name', None)
+    platforms = [b for b in builds if b in known]
+    classes = [c for c in (parse(b) for b in builds if b not in known) if c] if parse else []
+    if classes:
+        sdk_root = os.path.dirname(os.path.dirname(os.path.dirname(module.__file__)))
+    for name, platform in known.items():
+        desc = platform.get('DESCRIPTOR')
+        if (name in platforms or not classes or desc is None or 'FROZEN_AT_REVISION' in platform
+                or not os.path.isdir(os.path.join(sdk_root, name))):
+            continue
+        display, features = desc['display'], desc.get('features', [])
+        if any(shape in ('any', display['shape']) and color in ('any', display['color'])
+               and set(requires) <= set(features) for shape, color, requires in classes):
+            platforms.append(name)
+    return platforms
+
+
 def sdk_has_flexible(sdk_path=None):
     """Whether the SDK builds flexible binaries."""
     return hasattr(_sdk_platform_module(sdk_path), 'flexible_targets')

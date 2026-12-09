@@ -395,7 +395,8 @@ class ScreenshotCommand(PebbleCommand):
 
     @classmethod
     def _extract_pbw_metadata(cls, pbw_path, project):
-        platforms = list(project.target_platforms)
+        platforms = list(getattr(project, "run_platforms", project.target_platforms))
+        flexible = getattr(project, "flexible", False)
         version = project.version
         try:
             with zipfile.ZipFile(pbw_path) as zf:
@@ -403,7 +404,9 @@ class ScreenshotCommand(PebbleCommand):
                     if metadata_name in zf.namelist():
                         with zf.open(metadata_name) as f:
                             metadata = json.loads(f.read().decode("utf-8"))
-                        platforms = metadata.get("targetPlatforms", platforms)
+                        if not flexible:
+                            # A flexible pbw only lists the platforms it has a binary for by name.
+                            platforms = metadata.get("targetPlatforms", platforms)
                         version = metadata.get("versionLabel", metadata.get("version", version))
                         break
         except (IOError, ValueError, zipfile.BadZipFile):
