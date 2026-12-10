@@ -19,6 +19,7 @@ from colorama import Fore, Style, init as colorama_init
 
 from pebble_tool.account import get_account
 from pebble_tool.commands.base import BaseCommand
+from pebble_tool.sdk.app_bundle import project_output
 from pebble_tool.commands.oauth_connector import configure_connector, get_connectors
 from pebble_tool.commands.screenshot import ScreenshotCommand
 from pebble_tool.commands.sdk.project.build import BuildCommand
@@ -249,7 +250,7 @@ class PublishCommand(BaseCommand):
 
     @classmethod
     def _pbw_path_for_project(cls, project):
-        return os.path.join(project.project_dir, "build", "{}.pbw".format(os.path.basename(project.project_dir)))
+        return project_output(project.project_dir)
 
     @classmethod
     def _extract_pbw_metadata(cls, pbw_path, project):
@@ -315,7 +316,7 @@ class PublishCommand(BaseCommand):
             if app_uuid == lower_uuid:
                 return pbw_path, lower_uuid, None
 
-            fd, tmp_path = tempfile.mkstemp(prefix="pebble-publish-", suffix=".pbw")
+            fd, tmp_path = tempfile.mkstemp(prefix="pebble-publish-", suffix=os.path.splitext(pbw_path)[1])
             os.close(fd)
             with zipfile.ZipFile(tmp_path, "w") as dst:
                 for info in src.infolist():

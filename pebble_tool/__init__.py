@@ -32,7 +32,7 @@ from .commands.base import register_children
 from .util import voice_compat  # noqa: F401  (before any connection reads from the watch)
 from .commands import (install, logs, screenshot, timeline, emucontrol, ping, account, repl,
                        transcription_server, data_logging, publish, firmware, appmessage, plugins,
-                       oauth_connector)
+                       oauth_connector, make_pbw)
 from .commands.sdk import create, emulator
 from .commands.sdk.project import package, analyse_size, convert, debug, compile_commands, doctor
 
