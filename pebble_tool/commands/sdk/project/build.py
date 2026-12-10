@@ -80,14 +80,16 @@ class BuildCommand(SDKProjectCommand):
         / `pebble logs` pick the debug bundle and (for moddable) auto-launch xsbug."""
         from pebble_tool.util import DEBUG_BUILD_MARKER
         stem = os.path.basename(os.getcwd())
-        release_pbw = os.path.join('build', '{}.pbw'.format(stem))
-        debug_pbw = os.path.join('build', '{}_debug.pbw'.format(stem))
         if debug:
             with open(DEBUG_BUILD_MARKER, 'w'):
                 pass
-            if os.path.exists(release_pbw):
-                os.replace(release_pbw, debug_pbw)
-                print("Built debug bundle: {}".format(debug_pbw))
+            # A flexible project builds an app bundle in place of a pbw.
+            for extension in ('.pbw', '.pbb'):
+                release_pbw = os.path.join('build', stem + extension)
+                debug_pbw = os.path.join('build', stem + '_debug' + extension)
+                if os.path.exists(release_pbw):
+                    os.replace(release_pbw, debug_pbw)
+                    print("Built debug bundle: {}".format(debug_pbw))
         elif os.path.exists(DEBUG_BUILD_MARKER):
             os.remove(DEBUG_BUILD_MARKER)
 

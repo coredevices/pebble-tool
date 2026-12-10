@@ -31,6 +31,7 @@ from .base import PebbleCommand, BaseCommand
 from .install import ToolAppInstaller
 from pebble_tool.commands.sdk.project.build import BuildCommand
 from pebble_tool.exceptions import ToolError
+from pebble_tool.sdk.app_bundle import project_output
 from pebble_tool.sdk.project import PebbleProject
 from pebble_tool.sdk import sdk_manager, get_sdk_persist_dir
 import pebble_tool.sdk.emulator as emulator
@@ -384,11 +385,12 @@ class ScreenshotCommand(PebbleCommand):
         except Exception as e:
             raise ToolError("This mode must be run from a Pebble project directory: {}".format(e))
 
-        pbw_path = os.path.join(project.project_dir, "build", "{}.pbw".format(os.path.basename(project.project_dir)))
+        pbw_path = project_output(project.project_dir)
         if not os.path.exists(pbw_path):
             print("PBW not found at {}. Building project first...".format(pbw_path))
             build_args = argparse.Namespace(v=args.v, sdk=args.sdk, debug=False, args=[])
             BuildCommand()(build_args)
+            pbw_path = project_output(project.project_dir)
         if not os.path.exists(pbw_path):
             raise ToolError("Expected PBW at {} after build, but it was not created.".format(pbw_path))
         return project, pbw_path

@@ -2,6 +2,7 @@ __author__ = 'katharine'
 
 import os
 import os.path
+import tempfile
 from progressbar import ProgressBar, Bar, FileTransferSpeed, Timer, Percentage
 
 from libpebble2.communication.transports.websocket import WebsocketTransport, MessageTargetPhone
@@ -9,9 +10,11 @@ from libpebble2.communication.transports.websocket.protocol import WebSocketInst
 from libpebble2.exceptions import TimeoutError
 from libpebble2.services.install import AppInstaller
 from libpebble2.util.bundle import PebbleBundle
+from libpebble2.util.platform import platform_for_hardware
 
 from .base import PebbleCommand
-from ..util import is_debug_build
+from ..sdk.app_bundle import is_app_bundle, make_pbw
+from ..util import project_pbw
 from ..util.logs import PebbleLogPrinter, QemuLogPrinter
 from ..util.xsbug import XsbugCtrlPrinter, launch_xsbug, wait_for_listener, should_debug_moddable
 from ..exceptions import ToolError
@@ -51,11 +54,7 @@ class InstallCommand(PebbleCommand):
             xsbug_printer = XsbugCtrlPrinter(self.pebble)
 
         # A --debug build produces a `_debug`-suffixed bundle; prefer it when present.
-        pbw = args.pbw
-        if pbw is None and is_debug_build():
-            debug_pbw = 'build/{}_debug.pbw'.format(os.path.basename(os.getcwd()))
-            if os.path.exists(debug_pbw):
-                pbw = debug_pbw
+        pbw = args.pbw or project_pbw()
 
         try:
             ToolAppInstaller(self.pebble, pbw).install(force_install=args.force)
@@ -111,7 +110,8 @@ class InstallCommand(PebbleCommand):
     @classmethod
     def add_parser(cls, parser):
         parser = super(InstallCommand, cls).add_parser(parser)
-        parser.add_argument('pbw', help="Path to app to install.", nargs='?', default=None)
+        parser.add_argument('pbw', help="Path to the app to install: a pbw or an app bundle (.pbb).", nargs='?',
+                            default=None)
         parser.add_argument('--throttle', nargs='?', const=0.004, type=float, 
                             help="Throttle transfer (in seconds) to prevent QEMU timeouts with large apps. Defaults to 0.002.")
         parser.add_argument('--force', action="store_true",
@@ -125,7 +125,7 @@ class InstallCommand(PebbleCommand):
 class ToolAppInstaller(object):
     def __init__(self, pebble, pbw=None, quiet=False):
         self.pebble = pebble
-        self.pbw = pbw or 'build/{}.pbw'.format(os.path.basename(os.getcwd()))
+        self.pbw = pbw or project_pbw()
         self.quiet = quiet
         self.progress_bar = ProgressBar(widgets=[Percentage(), Bar(marker='=', left='[', right=']'), ' ',
                                                  FileTransferSpeed(), ' ', Timer(format='%s')])
@@ -178,6 +178,23 @@ class ToolAppInstaller(object):
     def _install_via_websocket(self, pebble, pbw, force_install=False):
         if not force_install:
             self._check_platform(pebble, pbw)
+        if is_app_bundle(pbw):
+            # The phone is given the pbw for this watch, as the app store gives it.
+            fd, made = tempfile.mkstemp(prefix='pebble-install-', suffix='.pbw')
+            os.close(fd)
+            try:
+                platform = (pebble.watch_platform_info
+                            or platform_for_hardware(pebble.watch_info.running.hardware_platform))
+                if platform is None:
+                    raise ToolError("Cannot tell what this watch is like, to make the pbw for it out of the "
+                                    "app bundle.")
+                make_pbw(pbw, platform, made, any_fit=force_install)
+                return self._send_via_websocket(pebble, made)
+            finally:
+                os.remove(made)
+        return self._send_via_websocket(pebble, pbw)
+
+    def _send_via_websocket(self, pebble, pbw):
         with open(pbw, 'rb') as f:
             if not self.quiet:
                 print("Installing app...")

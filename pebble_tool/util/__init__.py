@@ -15,12 +15,13 @@ def is_debug_build():
 
 
 def project_pbw():
-    """The pbw the project in cwd last built."""
-    name = os.path.basename(os.getcwd())
-    debug_pbw = os.path.join('build', '{}_debug.pbw'.format(name))
-    if is_debug_build() and os.path.exists(debug_pbw):
-        return debug_pbw
-    return os.path.join('build', '{}.pbw'.format(name))
+    """What the project in cwd last built: its pbw, or its app bundle if it is flexible."""
+    from pebble_tool.sdk.app_bundle import project_output
+    if is_debug_build():
+        debug = project_output('.', debug=True)
+        if os.path.exists(debug):
+            return os.path.normpath(debug)
+    return os.path.normpath(project_output('.'))
 
 
 def watch_build_directory(pebble, platform=None):
