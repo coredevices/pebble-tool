@@ -104,7 +104,7 @@ def test_pebble_use_waf_builds_with_waf_despite_a_cmakelists(project, monkeypatc
 def test_convert_keeps_the_wscript_on_an_sdk_without_cmake(project, monkeypatch):
     (project / 'CMakeLists.txt').unlink()
     (project / 'wscript').write_text('')
-    monkeypatch.setattr(convert, 'sdk_has_cmake', lambda: False)
+    monkeypatch.setattr(convert, 'sdk_has_cmake', lambda path=None: False)
     command = convert.PblProjectConverter()
     command.project = types.SimpleNamespace(project_dir=str(project))
     assert not command._convert_to_cmake()
