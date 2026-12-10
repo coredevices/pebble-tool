@@ -45,7 +45,7 @@ class PblProjectConverter(SDKProjectCommand):
         cmakelists = os.path.join(project_dir, 'CMakeLists.txt')
         if not os.path.exists(wscript) or os.path.exists(cmakelists):
             return False
-        if not sdk_has_cmake():
+        if not sdk_has_cmake(self.get_sdk_path()):
             return False
         with open(os.path.join(project_dir, 'package.json')) as f:
             package = json.load(f)
