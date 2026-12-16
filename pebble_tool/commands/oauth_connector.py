@@ -151,13 +151,16 @@ def print_connectors(state):
     print("Provider redirect URI: {}".format(state.get("provider_redirect_uri")))
 
 
-def resolve_app_id(api_base, token, app_id=None):
-    if app_id:
+def resolve_app_id(api_base, token, app_id=None, app_uuid=None):
+    if app_id is not None:
         return app_id
-    try:
-        project = PebbleProject()
-    except Exception:
-        raise ToolError("Run this inside a plugin project, or pass --app-id.")
+    if app_uuid is None:
+        try:
+            app_uuid = PebbleProject().uuid
+        except Exception:
+            raise ToolError("Run this inside a Pebble project, or pass --app-id.")
+    if not app_uuid:
+        raise ToolError("Missing app UUID. Pass --app-id.")
     url = "{}/api/v1/developer/me".format(api_base.rstrip("/"))
     try:
         response = requests.get(url, headers={"Authorization": "Bearer {}".format(token)}, timeout=60)
@@ -165,10 +168,10 @@ def resolve_app_id(api_base, token, app_id=None):
     except requests.RequestException as e:
         raise ToolError("Couldn't look up your apps: {}".format(e))
     lookup = (response.json().get("app_lookup") or {}).get("by_app_uuid") or {}
-    uuid = str(project.uuid).lower()
+    uuid = str(app_uuid).strip().lower()
     found = next((v for k, v in lookup.items() if k.lower() == uuid), None)
     if not found:
-        raise ToolError("No appstore app has this project's UUID ({}). Run 'pebble publish' first.".format(uuid))
+        raise ToolError("No appstore app has this UUID ({}). Run 'pebble publish' first.".format(uuid))
     return found
 
 
