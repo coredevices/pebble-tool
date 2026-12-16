@@ -24,6 +24,24 @@ For developers of `pebble-tool`, use:
 uv run pebble.py
 ```
 
+## Update an existing appstore listing
+
+Run `pebble login`, then run these commands from your project directory.
+
+```sh
+pebble app-update
+pebble app-update --description "New listing text"
+pebble app-update --name "My app" --category tools --icon-small small.png --icon-large large.png
+```
+
+With no edits, the command prints the listing as JSON. Changes take effect immediately
+without building or uploading a release. Only supplied fields change. Use `--website ""`
+or `--source ""` to clear a link. Categories apply to watchapps only.
+
+Outside a project, pass `--uuid` with the project UUID or `--app-id` with the ID from
+the appstore URL. For automation, set `PEBBLE_FIREBASE_ID_TOKEN` to a Firebase ID token
+for the linked developer. GitHub Actions OIDC tokens cannot update listings.
+
 ## Testing
 Test coverage can be run locally with:
 ```sh
