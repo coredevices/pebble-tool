@@ -281,6 +281,37 @@ class ManagedEmulatorTransport(WebsocketTransport):
         self._save_state()
 
     @staticmethod
+    def _read_machine(qemu_dir):
+        """The machine the SDK's qemu.json says to run the firmware on, or None
+        for SDKs without one."""
+        path = os.path.join(qemu_dir, 'qemu.json')
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path) as f:
+                machine = json.load(f)
+        except (OSError, ValueError) as e:
+            raise MissingEmulatorError("Can't launch emulator: can't read {}: {}".format(path, e))
+        if not isinstance(machine, dict) or not machine.get('machine'):
+            raise MissingEmulatorError("Can't launch emulator: {} names no machine".format(path))
+        return machine
+
+    @staticmethod
+    def _machine_args(machine, spi_flash, audio_args, sunlight):
+        """QEMU arguments for the machine of an SDK's qemu.json."""
+        args = ['-machine', machine['machine']]
+        if machine.get('cpu'):
+            args += ['-cpu', machine['cpu']]
+        if machine.get('memory'):
+            args += ['-m', '{}B'.format(machine['memory'])]
+        args += ['-drive', 'if=mtd,format=raw,file={}'.format(spi_flash)]
+        if machine.get('audio'):
+            args += audio_args
+        if sunlight:
+            args += ['-global', 'pebble-display.sunlight=true']
+        return args
+
+    @staticmethod
     def _sunlight_device_globals(platform, use_new_boards):
         """QEMU -global args enabling sunlight mode for a platform's display."""
         if platform in ('basalt', 'chalk'):
@@ -440,10 +471,13 @@ class ManagedEmulatorTransport(WebsocketTransport):
             ]
         }
 
-        command.extend(platform_args[self.platform])
-
-        if self.sunlight_enabled:
-            command.extend(self._sunlight_device_globals(self.platform, use_new_boards))
+        machine = self._read_machine(os.path.dirname(qemu_micro_flash))
+        if machine is not None:
+            command.extend(self._machine_args(machine, qemu_spi_flash, audio_args, self.sunlight_enabled))
+        else:
+            command.extend(platform_args[self.platform])
+            if self.sunlight_enabled:
+                command.extend(self._sunlight_device_globals(self.platform, use_new_boards))
 
         if new_qemu and not self.vnc_enabled:
             display_type = 'sdl'
