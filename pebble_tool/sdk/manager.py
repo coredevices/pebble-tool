@@ -539,7 +539,15 @@ class SDKManager(object):
         sdk_core = payload.get('sdk_core') or {}
         if not sdk_core.get('url'):
             raise SDKInstallError("eng-dash release {} has no sdk-core artifact".format(resolved_version))
-        toolchain, toolchain_platform = eng_dash.pick_toolchain(payload.get('toolchains') or {})
+        toolchains = payload.get('toolchains') or {}
+        toolchain, toolchain_platform = eng_dash.pick_toolchain(toolchains)
+        if toolchain is None and toolchains:
+            # Published with toolchains, but with none for this computer
+            host = eng_dash.toolchain_kind_for_host()[0] or "{} {}".format(
+                platform.system(), platform.machine())
+            raise SDKInstallError(
+                "SDK {} has no toolchain for this computer ({}). It is published for: {}."
+                .format(resolved_version, host, ", ".join(sorted(toolchains))))
         if toolchain is None:
             logger.warning(
                 "eng-dash release %s has no toolchain for this host; falling back to %s for toolchain only.",

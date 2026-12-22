@@ -117,19 +117,17 @@ def toolchain_kind_for_host():
 
 def pick_toolchain(toolchains):
     """Pick the toolchain entry from an /api/sdk/latest response that
-    matches this host. Prefers the arch-specific entry, then any entry
-    whose key starts with the host's platform (so the server can serve a
-    legacy platform-only toolchain under e.g. 'mac' if it wants). None
+    matches this host. Prefers the arch-specific entry, then the
+    platform-only one (a legacy toolchain the server serves under e.g.
+    'mac'). Never one of another architecture, which would not run. None
     when none of the published toolchains fit."""
     if not toolchains:
         return None, None
     kind, platform_label = toolchain_kind_for_host()
     if kind and kind in toolchains:
         return toolchains[kind], platform_label
-    # Fallback: the first toolchain whose key matches the host OS prefix.
     import platform
     prefix = "mac" if platform.system() == "Darwin" else "linux"
-    for key, value in toolchains.items():
-        if key.startswith(prefix + "-") or key == prefix:
-            return value, key
+    if prefix in toolchains:
+        return toolchains[prefix], prefix
     return None, None
