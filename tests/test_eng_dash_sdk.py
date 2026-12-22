@@ -97,12 +97,23 @@ class PickToolchainTests(unittest.TestCase):
         self.assertEqual(label, "mac-arm64")
         self.assertEqual(tc["url"], "u1")
 
-    def test_prefix_fallback_when_no_exact(self):
+    def test_platform_only_fallback_when_no_exact(self):
         with mock.patch("platform.system", return_value="Linux"), mock.patch("platform.machine", return_value="aarch64"):
             tc, label = eng_dash.pick_toolchain({
-                "linux-x86_64": {"url": "u1"},
+                "linux": {"url": "u1"},
             })
-        self.assertEqual(label, "linux-x86_64")
+        self.assertEqual(label, "linux")
+        self.assertEqual(tc["url"], "u1")
+
+    def test_another_architecture_is_no_match(self):
+        # An Intel Mac must not be given the arm64 toolchain
+        with mock.patch("platform.system", return_value="Darwin"), mock.patch("platform.machine", return_value="x86_64"):
+            tc, label = eng_dash.pick_toolchain({
+                "mac-arm64": {"url": "u1"},
+                "linux-x86_64": {"url": "u2"},
+            })
+        self.assertIsNone(tc)
+        self.assertIsNone(label)
 
     def test_no_match_returns_none(self):
         with mock.patch("platform.system", return_value="Darwin"), mock.patch("platform.machine", return_value="arm64"):
@@ -130,6 +141,23 @@ class SDKManagerUseEngDashTests(unittest.TestCase):
             manager = SDKManager(sdk_dir="/tmp/pebble-sdk-test")
             manager.DOWNLOAD_SERVER = "https://staging.example"
             self.assertFalse(manager.use_eng_dash)
+
+    def test_release_without_a_toolchain_for_the_host_is_refused(self):
+        from pebble_tool.sdk.manager import SDKManager
+        manager = SDKManager(sdk_dir="/tmp/pebble-sdk-test")
+        payload = {
+            "version": "9.9.9",
+            "sdk_core": {"url": "https://example/sdk-core.tar.gz"},
+            "toolchains": {"mac-arm64": {"url": "u1"}, "linux-x86_64": {"url": "u2"}},
+        }
+        with mock.patch("platform.system", return_value="Darwin"), \
+                mock.patch("platform.machine", return_value="x86_64"), \
+                mock.patch.object(eng_dash, "firebase_token_if_logged_in", return_value=None), \
+                mock.patch.object(eng_dash, "latest", return_value=payload), \
+                mock.patch.object(manager, "install_from_url") as install:
+            with self.assertRaisesRegex(SDKInstallError, r"mac-x86_64.*linux-x86_64, mac-arm64"):
+                manager._install_remote_sdk_eng_dash("latest")
+        install.assert_not_called()
 
     def test_eng_dash_enabled_by_default(self):
         from pebble_tool.sdk.manager import SDKManager
