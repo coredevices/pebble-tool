@@ -42,6 +42,28 @@ Outside a project, pass `--uuid` with the project UUID or `--app-id` with the ID
 the appstore URL. For automation, set `PEBBLE_FIREBASE_ID_TOKEN` to a Firebase ID token
 for the linked developer. GitHub Actions OIDC tokens cannot update listings.
 
+## Touch input on Emery
+
+Start a managed Emery emulator with a touch-enabled SDK first. These commands
+press the center of the screen and swipe upward, respectively.
+
+```sh
+pebble emu-touch --emulator emery 100 114
+pebble emu-swipe --emulator emery 100 200 100 25 --duration 350
+```
+
+Coordinates are watch pixels from the top left. X increases to the right
+(0–199) and Y increases downward (0–227). A swipe takes two distinct
+points in start-to-end order. Both commands release automatically.
+Use `--duration` for a hold or swipe of 1–10000 milliseconds. Defaults
+are 80 ms for a touch and 300 ms for a swipe.
+
+Both commands require `--emulator emery` and leave the running app, VNC and
+sunlight settings intact. Use `--sdk VERSION` to select among running Emery
+instances. Touch requires a private QMP Unix socket on a POSIX host. If the
+emulator predates this feature, restart it once when ready to enable touch.
+Keep using `emu-tap` for accelerometer taps.
+
 ## Testing
 Test coverage can be run locally with:
 ```sh
