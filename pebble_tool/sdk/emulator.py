@@ -5,6 +5,7 @@ from six import iteritems
 
 import bz2
 import errno
+import hashlib
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,7 @@ from packaging.version import parse as parse_version
 
 from pebble_tool.account import get_default_account
 from pebble_tool.exceptions import MissingEmulatorError, ToolError
+from pebble_tool.util import get_persist_dir
 from pebble_tool.util.analytics import post_event
 from . import sdk_path, get_sdk_persist_dir, sdk_manager
 
@@ -130,7 +133,47 @@ def update_emulator_info(platform, version, new_content):
         json.dump(content, f, indent=4)
 
 
+def _emery_socket(version, create=False):
+    if os.name != 'posix' or not hasattr(socket, 'AF_UNIX'):
+        return None
+    directory = os.path.join(get_persist_dir(), 'qmp')
+    # Keep the Unix socket name short and independent of SDK version syntax.
+    name = hashlib.sha256(version.encode()).hexdigest()[:16]
+    path = os.path.join(directory, name)
+    if len(os.fsencode(path)) >= 104 or ',' in path:
+        return None
+    if create:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+    info = os.lstat(directory)
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700:
+        return path
+    return None
+
+
+def running_emery_socket(version=None):
+    if os.name != 'posix' or not hasattr(socket, 'AF_UNIX'):
+        raise ToolError("Emery touch requires Unix domain sockets on a POSIX host.")
+    running = [info for sdk, info in get_all_emulator_info().get('emery', {}).items()
+               if (version is None or sdk == version)
+               and info['qemu']['pid'] > 0
+               and ManagedEmulatorTransport._is_pid_running(info['qemu']['pid'])]
+    if not running:
+        raise ToolError("No matching managed Emery emulator is running.")
+    if len(running) > 1:
+        raise ToolError("Multiple Emery emulators are running. Select one with --sdk.")
+    info = running[0]
+    path = info['qemu'].get('qmp_socket')
+    try:
+        if path and path == _emery_socket(info['version']):
+            return path
+    except OSError as exc:
+        raise ToolError(f"Cannot access the private Emery monitor: {exc}") from exc
+    raise ToolError("Running Emery has no private QMP monitor. Start it with this tool to enable touch.")
+
+
 class ManagedEmulatorTransport(WebsocketTransport):
+    qmp_socket = None
+
     def __init__(self, platform, version=None, vnc_enabled=False, sunlight_enabled=False):
         self.platform = platform
         self.version = version
@@ -169,6 +212,7 @@ class ManagedEmulatorTransport(WebsocketTransport):
                 self.qemu_pid = info['qemu']['pid']
                 self.qemu_gdb_port = info['qemu'].get('gdb', None)
                 self.qemu_monitor_port = info['qemu'].get('monitor', None)
+                self.qmp_socket = info['qemu'].get('qmp_socket')
                 # Old emulator metadata may not include a monitor port; force respawn in that case.
                 if self.qemu_monitor_port is None:
                     logger.info("Killing existing QEMU because monitor port metadata is missing.")
@@ -344,6 +388,8 @@ class ManagedEmulatorTransport(WebsocketTransport):
             },
             'version': self.version,
         }
+        if self.qmp_socket:
+            d['qemu']['qmp_socket'] = self.qmp_socket
         # Add websockify info if VNC is enabled
         if self.vnc_enabled and self.websockify_pid:
             d['websockify'] = {
@@ -384,6 +430,14 @@ class ManagedEmulatorTransport(WebsocketTransport):
             "-gdb", "tcp::{},{}".format(self.qemu_gdb_port, tcp_opts),
             "-monitor", "tcp::{},{}".format(self.qemu_monitor_port, tcp_opts),
         ]
+        if self.platform == 'emery':
+            try:
+                self.qmp_socket = _emery_socket(self.version, create=True)
+            except OSError as exc:
+                logger.warning("Cannot set up Emery touch monitor: %s", exc)
+                self.qmp_socket = None
+            if self.qmp_socket:
+                command.extend(["-qmp", f"unix:{self.qmp_socket},{tcp_opts}"])
 
         if self.vnc_enabled:
             command.extend(["-L", os.path.join(sdk_manager.root_path_for_sdk(self.version), 'toolchain', 'lib', 'pc-bios')])

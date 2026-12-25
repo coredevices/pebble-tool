@@ -20,11 +20,11 @@ import webbrowser
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from .base import PebbleCommand
+from .base import BaseCommand, PebbleCommand
 from ..exceptions import PebbleProjectException, ToolError
-from pebble_tool.sdk.emulator import ManagedEmulatorTransport
+from pebble_tool.sdk.emulator import ManagedEmulatorTransport, running_emery_socket
 from pebble_tool.sdk.project import PebbleProject
-from pebble_tool.util import mic_audio, phonesim
+from pebble_tool.util import mic_audio, phonesim, touch
 from pebble_tool.util.browser import BrowserController
 
 
@@ -271,7 +271,7 @@ class EmuControlCommand(PebbleCommand):
 
 
 class EmuTapCommand(PebbleCommand):
-    """Emulates a tap."""
+    """Emulates an accelerometer tap."""
     command = 'emu-tap'
     valid_connections = {'qemu', 'emulator'}
 
@@ -807,3 +807,47 @@ class EmuPermissionCommand(PebbleCommand):
         state.add_argument('--reset', action='store_true', help="Back to the emulator's default.")
         parser.add_argument('--uuid', help="The app's UUID (default: the running app).")
         return parser
+
+
+class _TouchCommand(BaseCommand):
+    swipe = False
+
+    @classmethod
+    def add_parser(cls, parser):
+        parser = super().add_parser(parser)
+        parser.add_argument('--emulator', required=True, choices=['emery'])
+        parser.add_argument('--sdk', help="Select a running Emery by SDK version")
+        for name in (['x', 'y', 'x2', 'y2'] if cls.swipe else ['x', 'y']):
+            axis = name[0]
+            size = touch.WIDTH if axis == 'x' else touch.HEIGHT
+            origin = 'left' if axis == 'x' else 'top'
+            point = 'End' if name.endswith('2') else 'Start'
+            parser.add_argument(name, type=int, help=f"{point} pixel from {origin} (0-{size - 1})")
+        parser.add_argument('--duration', type=int, default=300 if cls.swipe else 80, metavar='MS',
+                            help="Gesture duration in milliseconds (1-10000, default %(default)s)")
+        return parser
+
+    def __call__(self, args):
+        start = (args.x, args.y)
+        end = (args.x2, args.y2) if self.swipe else None
+        points = (start, end) if self.swipe else (start,)
+        for x, y in points:
+            if not (0 <= x < touch.WIDTH and 0 <= y < touch.HEIGHT):
+                raise ToolError(f"Emery pixel ({x}, {y}) is outside x=0-199, y=0-227.")
+        if start == end:
+            raise ToolError("Swipe endpoints must differ. Use emu-touch for a stationary press.")
+        if not 1 <= args.duration <= 10000:
+            raise ToolError("Duration must be between 1 and 10000 milliseconds.")
+        super().__call__(args)
+        touch.gesture(running_emery_socket(args.sdk), start, end, args.duration)
+
+
+class EmuTouchCommand(_TouchCommand):
+    """Press and release the Emery touchscreen at a pixel."""
+    command = 'emu-touch'
+
+
+class EmuSwipeCommand(_TouchCommand):
+    """Swipe between two pixels on the Emery touchscreen."""
+    command = 'emu-swipe'
+    swipe = True
