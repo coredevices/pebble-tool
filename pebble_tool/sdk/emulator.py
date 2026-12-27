@@ -49,20 +49,22 @@ def pypkjs_takes_console():
 logger = logging.getLogger("pebble_tool.sdk.emulator")
 black_hole = open(os.devnull, 'w')
 
-_qemu_version_cache = None
+def find_qemu(sdk_version):
+    """The QEMU to run an SDK's emulator with: that SDK's own, unless the environment names another."""
+    if 'PEBBLE_QEMU_PATH' in os.environ:
+        return os.environ['PEBBLE_QEMU_PATH']
+    toolchain_bin = os.path.join(sdk_manager.root_path_for_sdk(sdk_version), 'toolchain', 'bin')
+    paths = [os.environ.get('PEBBLE_EXTRA_PATH'), toolchain_bin, os.environ.get('PATH')]
+    return shutil.which('qemu-pebble', path=os.pathsep.join(p for p in paths if p)) or 'qemu-pebble'
 
-def get_qemu_version():
+
+def get_qemu_version(qemu_bin):
     """Detect the QEMU major version. Returns the major version as an int, or None if detection fails."""
-    global _qemu_version_cache
-    if _qemu_version_cache is not None:
-        return _qemu_version_cache
-    qemu_bin = os.environ.get('PEBBLE_QEMU_PATH', 'qemu-pebble')
     try:
         result = subprocess.check_output([qemu_bin, '--version'], stderr=subprocess.STDOUT, text=True)
         match = re.search(r'version (\d+)\.', result)
         if match:
-            _qemu_version_cache = int(match.group(1))
-            return _qemu_version_cache
+            return int(match.group(1))
     except (subprocess.CalledProcessError, OSError):
         pass
     return None
@@ -353,7 +355,7 @@ class ManagedEmulatorTransport(WebsocketTransport):
 
 
     def _spawn_qemu(self):
-        qemu_bin = os.environ.get('PEBBLE_QEMU_PATH', 'qemu-pebble')
+        qemu_bin = find_qemu(self.version)
         qemu_micro_flash = os.path.join(sdk_manager.path_for_sdk(self.version), 'pebble', self.platform, 'qemu',
                                         "qemu_micro_flash.bin")
         qemu_spi_flash = self._get_spi_path()
@@ -362,7 +364,7 @@ class ManagedEmulatorTransport(WebsocketTransport):
             if not os.path.exists(path):
                 raise MissingEmulatorError("Can't launch emulator: missing required file at {}".format(path))
 
-        qemu_major = get_qemu_version()
+        qemu_major = get_qemu_version(qemu_bin)
         logger.info("Detected QEMU major version: %s", qemu_major)
 
         new_qemu = qemu_major is not None and qemu_major >= 7
@@ -539,7 +541,8 @@ class ManagedEmulatorTransport(WebsocketTransport):
         logger.info("Firmware booted.")
 
     def _copy_spi_image(self, path):
-        sdk_qemu_spi_flash = os.path.join(sdk_path(), 'pebble', self.platform, 'qemu', 'qemu_spi_flash.bin.bz2')
+        sdk_qemu_spi_flash = os.path.join(sdk_manager.path_for_sdk(self.version), 'pebble', self.platform, 'qemu',
+                                          'qemu_spi_flash.bin.bz2')
         if not os.path.exists(sdk_qemu_spi_flash):
             raise MissingEmulatorError("Your SDK does not support the Pebble Emulator.")
         else:
@@ -561,7 +564,7 @@ class ManagedEmulatorTransport(WebsocketTransport):
     def _get_spi_path(self):
         platform = self.platform
 
-        if sdk_manager.get_current_sdk() == 'tintin':
+        if self.version == 'tintin':
             sdk_qemu_spi_flash = os.path.join(sdk_manager.path_for_sdk(self.version), 'pebble', platform, 'qemu',
                                               'qemu_spi_flash.bin')
             return sdk_qemu_spi_flash
