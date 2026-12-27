@@ -159,7 +159,7 @@ def run_platforms(builds, sdk_path=None):
             continue
         display, features = desc['display'], desc.get('features', [])
         if any(shape in ('any', display['shape']) and color in ('any', display['color'])
-               and set(requires) <= set(features) for shape, color, requires in classes):
+               and set(requires) <= set(features) for shape, color, requires, *_ in classes):
             platforms.append(name)
     return platforms
 
