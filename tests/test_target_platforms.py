@@ -120,6 +120,15 @@ def test_platforms_a_flexible_project_runs_on(tmp_path) -> None:
     assert run_platforms(['emery'], sdk) == ['emery']
 
 
+def test_platforms_a_flexible_project_runs_on_with_an_abi(tmp_path) -> None:
+    from pebble_tool.sdk.manager import run_platforms
+    # Newer SDKs end a class with the ABI it is built for.
+    source = CLASS_SDK.replace('if tags else [],)', 'if tags else [], "armv7m")')
+    assert '"armv7m"' in source
+    sdk = make_sdk(tmp_path, source, platforms=('emery', 'flint', 'gabbro'))
+    assert run_platforms(['rect-any'], sdk) == ['emery', 'flint']
+
+
 def test_a_flexible_package_says_so(tmp_path) -> None:
     from pebble_tool.sdk.manager import resolve_builds
     source = CLASS_SDK.replace('def flexible_targets(selectors, installed):\n    return list(selectors) or ["any"]',
